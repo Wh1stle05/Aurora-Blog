@@ -1,7 +1,7 @@
 from typing import Optional, List
-from fastapi import APIRouter, Depends, HTTPException, status, Response, Request
+from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr
 from datetime import datetime, timedelta, timezone
 import random
 import resend
@@ -10,7 +10,11 @@ import os
 from app import schemas
 from app.models import User, VerificationCode, UserNicknameHistory, UserEmailHistory, UserAvatarHistory
 from app.api.deps import get_db, get_current_user
-from app.core.security import hash_password, verify_password, create_access_token, JWT_EXPIRES_MINUTES
+from app.core.security import (
+    hash_password,
+    verify_password,
+    create_access_token,
+)
 from app.services.turnstile import verify_turnstile
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -40,7 +44,10 @@ def send_verification_code(
         # 假设 expires_at 是 10 分钟后，如果现在距离 expires_at 大于 9 分钟，说明是 1 分钟内刚发的
         # 更好的办法是存一个 created_at，但我们可以根据 expires_at 推算
         now = datetime.now(timezone.utc)
-        time_passed = timedelta(minutes=10) - (existing.expires_at - now)
+        existing_expires = existing.expires_at
+        if existing_expires and existing_expires.tzinfo is None:
+            existing_expires = existing_expires.replace(tzinfo=timezone.utc)
+        time_passed = timedelta(minutes=10) - (existing_expires - now)
         if time_passed.total_seconds() < 60:
             raise HTTPException(status_code=429, detail="请稍后再试（60秒内仅限一次）")
 
@@ -57,33 +64,32 @@ def send_verification_code(
     db.commit()
 
     # 4. 调用 Resend 发送邮件
-    print(f"\n[TEST MODE] 验证码已生成！\n邮箱: {payload.email}\n验证码: {code}\n请在终端日志中查看。\n")
+    resend_key = os.getenv("RESEND_API_KEY", "")
+    resend_from = os.getenv("RESEND_FROM", "Aurora Blog <onboarding@resend.dev>")
+    if not resend_key:
+        raise HTTPException(status_code=500, detail="邮件服务未配置")
+    resend.api_key = resend_key
 
     try:
-        if RESEND_API_KEY and RESEND_API_KEY != "re_your_key_here":
-            resend.Emails.send({
-                "from": "Aurora Blog <onboarding@resend.dev>",
-                "to": payload.email,
-                "subject": f"【Aurora Blog】您的注册验证码：{code}",
-                "html": f"""
-                    <div style="font-family: sans-serif; padding: 20px; border: 1px solid #eee; border-radius: 10px;">
-                        <h2 style="color: #3b82f6;">欢迎加入 Aurora Blog</h2>
-                        <p>您正在注册账号，您的验证码为：</p>
-                        <div style="font-size: 32px; font-weight: bold; color: #3b82f6; letter-spacing: 5px; margin: 20px 0;">
-                            {code}
-                        </div>
-                        <p style="color: #666; font-size: 14px;">该验证码 10 分钟内有效。如果不是您本人操作，请忽略此邮件。</p>
+        resend.Emails.send({
+            "from": resend_from,
+            "to": payload.email,
+            "subject": f"【Aurora Blog】您的注册验证码：{code}",
+            "html": f"""
+                <div style="font-family: sans-serif; padding: 20px; border: 1px solid #eee; border-radius: 10px;">
+                    <h2 style="color: #3b82f6;">欢迎加入 Aurora Blog</h2>
+                    <p>您正在注册账号，您的验证码为：</p>
+                    <div style="font-size: 32px; font-weight: bold; color: #3b82f6; letter-spacing: 5px; margin: 20px 0;">
+                        {code}
                     </div>
-                """
-            })
-        else:
-            print("Skipping Resend email because API key is not configured.")
-            
-        return {"ok": True, "message": "验证码已发送（测试模式：请在服务器日志中查看）"}
-    except Exception as e:
-        print(f"Resend error: {e}")
-        # 在测试模式下，即便邮件发送失败也返回成功，方便从日志中读取验证码
-        return {"ok": True, "message": "邮件发送失败，但验证码已在日志中生成（测试模式）"}
+                    <p style="color: #666; font-size: 14px;">该验证码 10 分钟内有效。如果不是您本人操作，请忽略此邮件。</p>
+                </div>
+            """
+        })
+    except Exception:
+        raise HTTPException(status_code=500, detail="邮件发送失败")
+
+    return {"ok": True, "message": "验证码已发送"}
 
 @router.post("/register", response_model=schemas.UserRead)
 def register(payload: schemas.UserCreate, db: Session = Depends(get_db)):
@@ -124,7 +130,6 @@ def register(payload: schemas.UserCreate, db: Session = Depends(get_db)):
 @router.post("/login")
 def login(
     payload: LoginRequest,
-    response: Response,
     db: Session = Depends(get_db),
     request: Request = None,
 ):
@@ -138,28 +143,16 @@ def login(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="邮箱或密码错误")
     
     token = create_access_token(str(user.id))
-    
-    # Set HttpOnly Cookie
-    is_prod = os.getenv("ENV", "dev").lower() == "prod"
-    response.set_cookie(
-        key="access_token",
-        value=token,
-        httponly=True,
-        max_age=JWT_EXPIRES_MINUTES * 60,
-        expires=JWT_EXPIRES_MINUTES * 60,
-        samesite="lax" if not is_prod else "strict",
-        secure=is_prod, # 生产环境下强制使用 HTTPS
-    )
-    
+
     return {
         "user": schemas.UserRead.model_validate(user),
         "access_token": token,
         "token_type": "bearer"
     }
 
+
 @router.post("/logout")
-def logout(response: Response):
-    response.delete_cookie("access_token", httponly=True, samesite="lax")
+def logout():
     return {"ok": True}
 
 @router.get("/me", response_model=schemas.UserRead)
@@ -167,8 +160,6 @@ def me(current_user: User = Depends(get_current_user)):
     return current_user
 
 from fastapi import UploadFile, File
-import uuid
-import shutil
 
 from app.services.storage import save_file
 

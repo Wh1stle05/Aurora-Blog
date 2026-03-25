@@ -7,7 +7,7 @@ import {
   FaEdit, FaTrash, FaPlus, FaSync, FaSignOutAlt, 
   FaTag, FaUser, FaComments, FaHistory, FaSun, FaMoon, FaSearch,
   FaFileUpload, FaImage, FaCheckCircle, FaExclamationTriangle, FaPaperPlane,
-  FaEye, FaEyeSlash, FaWrench, FaClock, FaFilter, FaUndo, FaChevronRight
+  FaEye, FaEyeSlash, FaWrench, FaClock, FaFilter, FaUndo, FaChevronRight, FaEnvelope
 } from 'react-icons/fa';
 import UserAvatar from "../components/UserAvatar.jsx";
 
@@ -33,6 +33,7 @@ export default function Dashboard({ user, onLogout }) {
   const [posts, setPosts] = useState([]);
   const [tags, setTags] = useState([]);
   const [comments, setComments] = useState([]);
+  const [contacts, setContacts] = useState([]);
   const [users, setUsers] = useState([]);
   const [aboutHistory, setAboutHistory] = useState([]);
   const [apiRoutes, setApiRoutes] = useState([]);
@@ -59,9 +60,9 @@ export default function Dashboard({ user, onLogout }) {
   const [tagSearch, setTagSearch] = useState("");
 
   // Post Form State
-  const [newPost, setNewPost] = useState({ title: "", content: "", tags: [] });
+  const [newPost, setNewPost] = useState({ title: "", slug: "", content: "", tags: [] });
   const [editingId, setEditingId] = useState(null);
-  const [editForm, setEditForm] = useState({ title: "", content: "", tags: [] });
+  const [editForm, setEditForm] = useState({ title: "", slug: "", content: "", tags: [] });
   
   // Bulk Upload State
   const [mdFile, setMdFile] = useState(null);
@@ -99,6 +100,9 @@ export default function Dashboard({ user, onLogout }) {
       } else if (type === "comments") {
         const data = await api.listAdminComments({ skip: 0, limit: 100 });
         setComments(Array.isArray(data) ? data : []);
+      } else if (type === "contacts") {
+        const data = await api.listAdminContacts({ skip: 0, limit: 100 });
+        setContacts(Array.isArray(data) ? data : []);
       } else if (type === "users") {
         const data = await api.listAdminUsers({ skip: 0, limit: 100 });
         setUsers(Array.isArray(data) ? data : []);
@@ -232,18 +236,6 @@ export default function Dashboard({ user, onLogout }) {
     setShowUserHistoryModal(true);
   };
 
-  const createPost = async () => {
-    if (!newPost.title.trim() || !newPost.content.trim()) return;
-    try {
-      await api.createPost({ ...newPost, tags: newPost.tags.join(',') });
-      setNewPost({ title: "", content: "", tags: [] });
-      setStatus("🚀 文章已发布成功");
-      fetchData("posts");
-    } catch (err) {
-      alert(err.message);
-    }
-  };
-
   const handleCleanupImages = async () => {
     if (!confirm("确定要清理未关联的孤儿图片吗？这将永久删除无效文件。")) return;
     setLoading(true);
@@ -298,13 +290,16 @@ export default function Dashboard({ user, onLogout }) {
     if (newPost.tags.length > 0) {
       formData.append('tags', newPost.tags.join(','));
     }
+    if (newPost.slug.trim()) {
+      formData.append('slug', newPost.slug.trim());
+    }
     const finalContent = `# ${newPost.title}\n\n${newPost.content}`;
     const finalBlob = new Blob([finalContent], { type: 'text/markdown' });
     formData.set('md_file', finalBlob, `${newPost.title}.md`);
 
     try {
       await api.uploadFullPost(formData);
-      setNewPost({ title: "", content: "", tags: [] });
+      setNewPost({ title: "", slug: "", content: "", tags: [] });
       setMdFile(null);
       setImages([]);
       setStatus("✅ 文章同步发布成功！");
@@ -336,7 +331,7 @@ export default function Dashboard({ user, onLogout }) {
 
   const saveEdit = async (postId) => {
     try {
-      await api.updateAdminPost(postId, { ...editForm, tags: editForm.tags.join(',') });
+      await api.updateAdminPost(postId, { ...editForm, slug: editForm.slug.trim(), tags: editForm.tags.join(',') });
       setEditingId(null);
       setStatus("📝 文章修改已保存");
       fetchData("posts");
@@ -365,6 +360,7 @@ export default function Dashboard({ user, onLogout }) {
           <button className={tab === "tags" ? "active" : ""} onClick={() => setTab("tags")}><FaTag /> 标签管理</button>
           <button className={tab === "about" ? "active" : ""} onClick={() => setTab("about")}><FaEdit /> 关于管理</button>
           <button className={tab === "comments" ? "active" : ""} onClick={() => setTab("comments")}><FaComments /> 评论管理</button>
+          <button className={tab === "contacts" ? "active" : ""} onClick={() => setTab("contacts")}><FaEnvelope /> 联系消息</button>
           <button className={tab === "users" ? "active" : ""} onClick={() => setTab("users")}><FaUser /> 账号管理</button>
           <button className={tab === "system" ? "active" : ""} onClick={() => setTab("system")}><FaWrench /> 系统维护</button>
         </nav>
@@ -384,6 +380,7 @@ export default function Dashboard({ user, onLogout }) {
               {tab === "tags" && "标签管理"}
               {tab === "about" && "关于页历史"}
               {tab === "comments" && "评论管理"}
+              {tab === "contacts" && "联系消息"}
               {tab === "users" && "账号管理"}
               {tab === "system" && "系统维护"}
             </h1>
@@ -433,6 +430,7 @@ export default function Dashboard({ user, onLogout }) {
                     {editingId === post.id ? (
                       <div className="edit-mode" style={{ width: '100%' }}>
                         <input className="admin-input" value={editForm.title} onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} />
+                        <input className="admin-input" style={{ marginTop: '10px' }} placeholder="slug（留空则按标题自动生成）" value={editForm.slug} onChange={(e) => setEditForm({ ...editForm, slug: e.target.value })} />
                         <div className="tag-flex" style={{margin: '10px 0'}}>
                           {tags.map(t => (
                             <button key={t.id} className={`tag-btn ${editForm.tags.includes(t.name) ? 'selected' : ''}`} onClick={() => toggleTagSelection(t.name, true)}>{t.name}</button>
@@ -448,10 +446,11 @@ export default function Dashboard({ user, onLogout }) {
                             <strong
                               style={{ fontSize: '1.1rem', cursor: 'pointer' }}
                               title="在新标签页打开"
-                              onClick={() => window.open(`${SITE_URL}/blog/${post.id}`, "_blank")}
+                              onClick={() => window.open(`${SITE_URL}/blog/${post.slug || post.id}`, "_blank")}
                             >
                               {post.title}
                             </strong>
+                            {post.slug && <span className="muted" style={{ fontSize: '0.8rem' }}>/ {post.slug}</span>}
                             {post.is_visible === 0 && <span className="badge danger" style={{ background: 'var(--danger)', fontSize: '0.7rem' }}>已隐藏</span>}
                           </div>
                           <span className="muted">{new Date(post.created_at).toLocaleString()} · 👁️ {post.view_count} · 🏷️ {post.tags || "无标签"}</span>
@@ -473,7 +472,7 @@ export default function Dashboard({ user, onLogout }) {
                               </button>
                               <button className="icon-btn" onClick={() => {
                                 setEditingId(post.id);
-                                setEditForm({ title: post.title, content: post.content, tags: post.tags ? post.tags.split(',') : [] });
+                                setEditForm({ title: post.title, slug: post.slug || "", content: post.content, tags: post.tags ? post.tags.split(',') : [] });
                               }}><FaEdit /></button>
                             </>
                           )}
@@ -498,6 +497,7 @@ export default function Dashboard({ user, onLogout }) {
           <div className="card full-publisher">
             <div className="publisher-section">
               <input className="admin-input" style={{ fontSize: '1.2rem', fontWeight: 'bold' }} placeholder="请输入文章标题..." value={newPost.title} onChange={(e) => setNewPost({ ...newPost, title: e.target.value })} />
+              <input className="admin-input" style={{ marginTop: '12px' }} placeholder="可选：自定义 slug（留空则按标题自动生成）" value={newPost.slug} onChange={(e) => setNewPost({ ...newPost, slug: e.target.value })} />
               <div className="tag-selector-admin" style={{ marginTop: '15px' }}>
                 <p className="muted" style={{ marginBottom: '10px', fontSize: '0.9rem' }}>选择分类标签：</p>
                 <div className="tag-flex">
@@ -776,7 +776,32 @@ export default function Dashboard({ user, onLogout }) {
           </>
         )}
 
-        {/* --- 标签管理 --- */}
+
+
+        {/* --- 联系消息 --- */}
+        {tab === "contacts" && (
+          <div className="admin-table">
+            {contacts.map((contact) => (
+              <div key={contact.id} className="admin-row">
+                <div className="row-main">
+                  <div className="row-info" style={{ flex: 1 }}>
+                    <div style={{ marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                      <strong>{contact.nickname}</strong>
+                      <span className="muted">{contact.email}</span>
+                      <span className="muted"><FaClock size={12}/> {new Date(contact.created_at).toLocaleString()}</span>
+                    </div>
+                    <div style={{ background: 'var(--input-bg)', padding: '14px', borderRadius: '10px', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>
+                      {contact.content}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+            {contacts.length === 0 && <div className="muted" style={{ textAlign: 'center', padding: '20px' }}>暂无联系消息</div>}
+          </div>
+        )}
+
+                {/* --- 标签管理 --- */}
         {tab === "tags" && (
           <>
             <div className="card">
