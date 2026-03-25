@@ -3,16 +3,32 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func, case
 from typing import List, Optional
 import logging
-import os
 
 from app.api.deps import get_db, require_admin
-from app.models import User, Post, Comment, Reaction, PostImage, UserNicknameHistory, UserEmailHistory, UserAvatarHistory, PostRevision
+from app.models import User, Post, Comment, Reaction, PostImage, UserNicknameHistory, UserEmailHistory, UserAvatarHistory, PostRevision, Contact
 from app import schemas
 from app.services.storage import save_file
+from app.services.slugs import build_summary, generate_unique_slug
+from app.services.revalidate import trigger_frontend_revalidation
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
-UPLOAD_DIR = "uploads"
+
+@router.get("/contacts", response_model=List[schemas.AdminContactRead])
+def list_contacts(
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=200),
+):
+    contacts = (
+        db.query(Contact)
+        .order_by(Contact.created_at.desc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+    return contacts
 
 @router.get("/users/{user_id}/history/nickname", response_model=List[schemas.HistoryRead])
 def get_user_nickname_history(
@@ -46,6 +62,9 @@ async def upload_blog_post_full(
     md_file: UploadFile = File(...),
     images: List[UploadFile] = File([]),
     tags: Optional[str] = Form(None),
+    slug: Optional[str] = Form(None),
+    summary: Optional[str] = Form(None),
+    cover_image: Optional[str] = Form(None),
     db: Session = Depends(get_db),
     _admin: User = Depends(require_admin),
 ):
@@ -71,7 +90,10 @@ async def upload_blog_post_full(
     # 2. 创建博文记录
     new_post = Post(
         title=title,
+        slug=generate_unique_slug(db, title=title, preferred_slug=slug),
         content=content,
+        summary=summary or build_summary(content),
+        cover_image=cover_image,
         author_id=_admin.id,
         tags=tags # 使用传入的标签，而不是硬编码的 'uploaded'
     )
@@ -101,30 +123,16 @@ async def upload_blog_post_full(
         })
     
     db.commit()
+    trigger_frontend_revalidation(paths=["/", "/blog"], slug=new_post.slug)
     
     return {
         "ok": True, 
         "post_id": new_post.id,
         "title": title,
+        "slug": new_post.slug,
         "images_attached": len(stored_images_info),
         "attached_details": stored_images_info
     }
-
-@router.post("/upload")
-async def upload_image(
-    file: UploadFile = File(...),
-    _admin: User = Depends(require_admin),
-):
-    # 检查是否是图片
-    if not file.content_type.startswith("image/"):
-        raise HTTPException(status_code=400, detail="Only images are allowed")
-    
-    # 使用统一存储工具保存图片
-    try:
-        url = await save_file(file, subfolder="posts")
-        return {"url": url}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to upload image: {str(e)}")
 
 @router.get("/users", response_model=List[schemas.AdminUserRead])
 def list_users(
@@ -275,15 +283,29 @@ def update_admin_post(
     
     if payload.title is not None:
         post.title = payload.title
+    if payload.slug is not None or payload.title is not None:
+        post.slug = generate_unique_slug(
+            db,
+            title=payload.title or post.title,
+            preferred_slug=payload.slug,
+            current_post_id=post.id,
+        )
     if payload.content is not None:
         post.content = payload.content
+        if payload.summary is None:
+            post.summary = build_summary(payload.content)
     if payload.tags is not None:
         post.tags = payload.tags
     if payload.is_visible is not None:
         post.is_visible = payload.is_visible
-        
+    if payload.summary is not None:
+        post.summary = payload.summary
+    if payload.cover_image is not None:
+        post.cover_image = payload.cover_image
+    
     db.commit()
     db.refresh(post)
+    trigger_frontend_revalidation(paths=["/", "/blog"], slug=post.slug)
     return post
 
 @router.delete("/posts/{post_id}")
@@ -299,6 +321,7 @@ def delete_admin_post(
     # 软删除博文
     post.deleted_at = func.now()
     db.commit()
+    trigger_frontend_revalidation(paths=["/", "/blog"], slug=post.slug)
     return {"ok": True}
 
 @router.post("/posts/{post_id}/restore")
@@ -313,6 +336,7 @@ def restore_admin_post(
     
     post.deleted_at = None
     db.commit()
+    trigger_frontend_revalidation(paths=["/", "/blog"], slug=post.slug)
     return {"ok": True}
 
 @router.get("/posts/{post_id}/revisions")
@@ -348,6 +372,7 @@ def restore_post_version(
     
     post.content = revision.content
     db.commit()
+    trigger_frontend_revalidation(paths=["/", "/blog"], slug=post.slug)
     return {"ok": True}
 
 
@@ -364,22 +389,8 @@ def cleanup_orphaned_images(
     for orphan in orphans:
         db.delete(orphan)
     
-    # 2. 清理物理文件：删除 uploads 文件夹中不在数据库记录里的文件
-    files_in_dir = os.listdir(UPLOAD_DIR)
-    db_filenames = [r[0] for r in db.query(PostImage.filename).all()]
-    
-    count_files = 0
-    for f in files_in_dir:
-        # 排除系统文件
-        if f.startswith('.'): continue
-        if f not in db_filenames:
-            try:
-                os.remove(os.path.join(UPLOAD_DIR, f))
-                count_files += 1
-            except: pass
-            
     db.commit()
-    return {"ok": True, "database_records_removed": count_db, "physical_files_removed": count_files}
+    return {"ok": True, "database_records_removed": count_db, "physical_files_removed": 0}
 
 @router.get("/comments", response_model=List[schemas.AdminCommentRead])
 def list_comments(

@@ -1,10 +1,22 @@
-**/node_modules
-**/dist
-**/.pytest_cache
-**/__pycache__
-**/.env
-**/.env.*
-**/.venv
-**/uploads
-**/*.log
+# dependency caches
+frontend/node_modules
+admin/node_modules
+
+# build output
+frontend/dist
+admin/dist
+frontend/.vercel
+admin/.vercel
+
+# python caches
+backend/.pytest_cache
+backend/**/__pycache__
+backend/**/*.pyc
+
+# env files
+frontend/.env
+admin/.env
+backend/.env
+
+# local artifacts
 .DS_Store

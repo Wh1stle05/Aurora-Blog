@@ -46,6 +46,7 @@ export const api = {
   restoreAdminPost: (id) => request(`/api/admin/posts/${id}/restore`, { method: "POST" }),
   getPostRevisions: (id) => request(`/api/admin/posts/${id}/revisions`),
   restorePostVersion: (revisionId) => request(`/api/admin/revisions/${revisionId}/restore`, { method: "POST" }),
+  listAdminContacts: ({ skip, limit }) => request(`/api/admin/contacts?skip=${skip}&limit=${limit}`),
   listAdminComments: ({ skip, limit }) => request(`/api/admin/comments?skip=${skip}&limit=${limit}`),
   deleteAdminComment: (id) => request(`/api/admin/comments/${id}`, { method: "DELETE" }),
   toggleCommentVisibility: (id) => request(`/api/admin/comments/${id}/toggle_visibility`, { method: "POST" }),
@@ -60,7 +61,6 @@ export const api = {
   getUserAvatarHistory: (id) => request(`/api/admin/users/${id}/history/avatar`),
   deleteAdminUser: (id) => request(`/api/admin/users/${id}`, { method: "DELETE" }),
   toggleUserBan: (id) => request(`/api/admin/users/${id}/toggle_ban`, { method: "POST" }),
-  createPost: (payload) => request("/api/posts", { method: "POST", body: JSON.stringify(payload) }),
   
   // 关于页管理
   getAboutHistory: () => request("/api/about/history"),
