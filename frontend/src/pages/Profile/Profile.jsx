@@ -12,10 +12,12 @@ import {
   uploadAvatar, 
   updateNickname, 
   updateEmail, 
-  sendCode
+  sendCode,
+  sendPasswordCode,
+  updatePassword
 } from '../../services/blogService';
 import { 
-  FaUser, FaEnvelope, FaCamera, FaShieldAlt
+  FaUser, FaEnvelope, FaCamera, FaShieldAlt, FaLock
 } from 'react-icons/fa';
 import { resolveAssetUrl } from '../../utils/assets.js';
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || "";
@@ -39,6 +41,14 @@ export default function Profile({ user, onUserUpdate }) {
   const [countdown, setCountdown] = useState(0);
   const [emailTurnstileToken, setEmailTurnstileToken] = useState("");
 
+  // 修改密码
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [pwCode, setPwCode] = useState('');
+  const [pwNew, setPwNew] = useState('');
+  const [pwConfirm, setPwConfirm] = useState('');
+  const [pwCountdown, setPwCountdown] = useState(0);
+  const [pwSending, setPwSending] = useState(false);
+
   // 头像裁剪
   const [imgSrc, setImgSrc] = useState('');
   const [crop, setCrop] = useState();
@@ -60,6 +70,13 @@ export default function Profile({ user, onUserUpdate }) {
       return () => clearTimeout(timer);
     }
   }, [countdown]);
+
+  useEffect(() => {
+    if (pwCountdown > 0) {
+      const timer = setTimeout(() => setPwCountdown(pwCountdown - 1), 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [pwCountdown]);
 
   if (!user) {
     return (
@@ -206,6 +223,52 @@ export default function Profile({ user, onUserUpdate }) {
     }
   };
 
+  const openPasswordModal = () => {
+    setPwCode('');
+    setPwNew('');
+    setPwConfirm('');
+    setShowPasswordModal(true);
+  };
+
+  // --- 修改密码 ---
+  const handleSendPasswordCode = async () => {
+    setPwSending(true);
+    try {
+      await sendPasswordCode();
+      setPwCountdown(60);
+      toast.success(`验证码已发送至 ${user.email}`);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setPwSending(false);
+    }
+  };
+
+  const handlePasswordSubmit = async () => {
+    if (!/^\d{6}$/.test(pwCode)) {
+      toast.error("请输入 6 位数字验证码");
+      return;
+    }
+    if (pwNew.length < 6) {
+      toast.error("新密码至少 6 位");
+      return;
+    }
+    if (pwNew !== pwConfirm) {
+      toast.error("两次输入的新密码不一致");
+      return;
+    }
+    setLoading(true);
+    try {
+      await updatePassword(pwCode, pwNew);
+      setShowPasswordModal(false);
+      toast.success("密码修改成功，请使用新密码重新登录");
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <PageWrapper>
       <Body>
@@ -249,6 +312,14 @@ export default function Profile({ user, onUserUpdate }) {
                   <div className={styles.infoValue}>
                     <span>{user.email}</span>
                     <button className={styles.editBtn} onClick={() => setShowEmailModal(true)}>更换</button>
+                  </div>
+                </div>
+
+                <div className={styles.infoItem}>
+                  <div className={styles.infoLabel}><FaLock /> 登录密码</div>
+                  <div className={styles.infoValue}>
+                    <span>••••••••</span>
+                    <button className={styles.editBtn} onClick={openPasswordModal}>修改</button>
                   </div>
                 </div>
 
@@ -351,6 +422,70 @@ export default function Profile({ user, onUserUpdate }) {
           <button className="btn ghost" onClick={() => setShowEmailModal(false)}>取消</button>
           <button className="btn" onClick={handleEmailSubmit} disabled={loading}>
             {loading ? '提交中...' : '确认更换'}
+          </button>
+        </div>
+      </Modal>
+
+      {/* 修改密码 Modal */}
+      <Modal
+        open={showPasswordModal}
+        onClose={() => setShowPasswordModal(false)}
+        contentClassName={`modal-content ${styles.modal}`}
+        contentVariants={modalVariants}
+      >
+        <div className={styles.modalHeader}>
+          <h3>修改登录密码</h3>
+          <button className="modal-close" onClick={() => setShowPasswordModal(false)}>&times;</button>
+        </div>
+        <div className={styles.modalBody}>
+          <p className="muted" style={{ fontSize: '0.85rem', marginBottom: '14px' }}>
+            验证码会发送到账号绑定的邮箱：{user.email}
+          </p>
+          <div className={styles.inputGroup}>
+            <label>邮箱验证码</label>
+            <div className={styles.codeRow}>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={pwCode}
+                onChange={(e) => setPwCode(e.target.value.replace(/\D/g, ''))}
+                placeholder="6位验证码"
+              />
+              <button
+                className="btn ghost"
+                onClick={handleSendPasswordCode}
+                disabled={pwCountdown > 0 || pwSending}
+              >
+                {pwCountdown > 0 ? `${pwCountdown}s` : (pwSending ? '发送中...' : '获取验证码')}
+              </button>
+            </div>
+          </div>
+          <div className={styles.inputGroup}>
+            <label>新密码</label>
+            <input
+              type="password"
+              value={pwNew}
+              onChange={(e) => setPwNew(e.target.value)}
+              placeholder="至少 6 位"
+              autoComplete="new-password"
+            />
+          </div>
+          <div className={styles.inputGroup}>
+            <label>确认新密码</label>
+            <input
+              type="password"
+              value={pwConfirm}
+              onChange={(e) => setPwConfirm(e.target.value)}
+              placeholder="再次输入新密码"
+              autoComplete="new-password"
+            />
+          </div>
+        </div>
+        <div className={styles.modalFooter}>
+          <button className="btn ghost" onClick={() => setShowPasswordModal(false)}>取消</button>
+          <button className="btn" onClick={handlePasswordSubmit} disabled={loading}>
+            {loading ? '提交中...' : '确认修改'}
           </button>
         </div>
       </Modal>

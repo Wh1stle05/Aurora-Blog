@@ -288,6 +288,37 @@ export const updateEmail = async (email, code) => {
   }
 };
 
+// 修改密码：给当前登录用户发验证码（发到账号绑定邮箱）
+export const sendPasswordCode = async () => {
+  try {
+    const response = await apiFetch(apiUrl('/api/auth/password/send-code'), {
+      method: "POST"
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || '发送验证码失败');
+    return data;
+  } catch (error) {
+    console.error('发送改密验证码错误:', error);
+    throw error;
+  }
+};
+
+// 修改密码：验证码 + 新密码
+export const updatePassword = async (code, newPassword) => {
+  try {
+    const response = await apiFetch(apiUrl('/api/auth/password'), {
+      method: "PUT",
+      body: JSON.stringify({ code, new_password: newPassword })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || '修改密码失败');
+    return data;
+  } catch (error) {
+    console.error('修改密码错误:', error);
+    throw error;
+  }
+};
+
 // 获取历史记录
 export const getNicknameHistory = async () => {
   try {
