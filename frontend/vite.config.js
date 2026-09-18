@@ -40,6 +40,8 @@ export default defineConfig(async ({ command }) => {
                 skipThirdPartyRequests: true,
                 headless: true,
                 maxConcurrentRoutes: 4,
+                // CI 容器里以 root 运行 Chromium，必须关掉 sandbox，否则直接起不来
+                args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
               }),
             }),
           ]
