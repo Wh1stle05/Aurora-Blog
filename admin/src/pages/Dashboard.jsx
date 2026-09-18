@@ -10,6 +10,10 @@ import {
   FaEye, FaEyeSlash, FaWrench, FaClock, FaFilter, FaUndo, FaChevronRight, FaEnvelope
 } from 'react-icons/fa';
 import UserAvatar from "../components/UserAvatar.jsx";
+import {
+  fromDatetimeLocalValue,
+  toDatetimeLocalValue,
+} from "../utils/datetime.js";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "";
 const SITE_URL = import.meta.env.VITE_SITE_URL || "http://localhost:3000";
@@ -60,9 +64,10 @@ export default function Dashboard({ user, onLogout }) {
   const [tagSearch, setTagSearch] = useState("");
 
   // Post Form State
-  const [newPost, setNewPost] = useState({ title: "", slug: "", content: "", tags: [] });
+  // publishedAt: <input type="datetime-local"> 的值；留空表示跟随上传时间
+  const [newPost, setNewPost] = useState({ title: "", slug: "", content: "", tags: [], publishedAt: "" });
   const [editingId, setEditingId] = useState(null);
-  const [editForm, setEditForm] = useState({ title: "", slug: "", content: "", tags: [] });
+  const [editForm, setEditForm] = useState({ title: "", slug: "", content: "", tags: [], publishedAt: "" });
   
   // Bulk Upload State
   const [mdFile, setMdFile] = useState(null);
@@ -293,13 +298,17 @@ export default function Dashboard({ user, onLogout }) {
     if (newPost.slug.trim()) {
       formData.append('slug', newPost.slug.trim());
     }
+    const publishedAtIso = fromDatetimeLocalValue(newPost.publishedAt);
+    if (publishedAtIso) {
+      formData.append('published_at', publishedAtIso);
+    }
     const finalContent = `# ${newPost.title}\n\n${newPost.content}`;
     const finalBlob = new Blob([finalContent], { type: 'text/markdown' });
     formData.set('md_file', finalBlob, `${newPost.title}.md`);
 
     try {
       await api.uploadFullPost(formData);
-      setNewPost({ title: "", slug: "", content: "", tags: [] });
+      setNewPost({ title: "", slug: "", content: "", tags: [], publishedAt: "" });
       setMdFile(null);
       setImages([]);
       setStatus("✅ 文章同步发布成功！");
@@ -331,7 +340,12 @@ export default function Dashboard({ user, onLogout }) {
 
   const saveEdit = async (postId) => {
     try {
-      await api.updateAdminPost(postId, { ...editForm, slug: editForm.slug.trim(), tags: editForm.tags.join(',') });
+      await api.updateAdminPost(postId, {
+        ...editForm,
+        slug: editForm.slug.trim(),
+        tags: editForm.tags.join(','),
+        published_at: fromDatetimeLocalValue(editForm.publishedAt),
+      });
       setEditingId(null);
       setStatus("📝 文章修改已保存");
       fetchData("posts");
@@ -431,6 +445,20 @@ export default function Dashboard({ user, onLogout }) {
                       <div className="edit-mode" style={{ width: '100%' }}>
                         <input className="admin-input" value={editForm.title} onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} />
                         <input className="admin-input" style={{ marginTop: '10px' }} placeholder="slug（留空则按标题自动生成）" value={editForm.slug} onChange={(e) => setEditForm({ ...editForm, slug: e.target.value })} />
+                        <div className="published-at-field">
+                          <label>
+                            <FaClock size={11} /> 页面显示的发布时间
+                            <input
+                              type="datetime-local"
+                              className="admin-input"
+                              value={editForm.publishedAt}
+                              onChange={(e) => setEditForm({ ...editForm, publishedAt: e.target.value })}
+                            />
+                          </label>
+                          <span className="muted published-at-hint">
+                            留空 = 使用上传时间（{post.uploaded_at ? new Date(post.uploaded_at).toLocaleString() : new Date(post.created_at).toLocaleString()}）
+                          </span>
+                        </div>
                         <div className="tag-flex" style={{margin: '10px 0'}}>
                           {tags.map(t => (
                             <button key={t.id} className={`tag-btn ${editForm.tags.includes(t.name) ? 'selected' : ''}`} onClick={() => toggleTagSelection(t.name, true)}>{t.name}</button>
@@ -453,8 +481,10 @@ export default function Dashboard({ user, onLogout }) {
                             {post.slug && <span className="muted" style={{ fontSize: '0.8rem' }}>/ {post.slug}</span>}
                             {post.is_visible === 0 && <span className="badge danger" style={{ background: 'var(--danger)', fontSize: '0.7rem' }}>已隐藏</span>}
                           </div>
-                          <span className="muted">{new Date(post.created_at).toLocaleString()} · 👁️ {post.view_count} · 🏷️ {post.tags || "无标签"}</span>
-                        </div>
+                          <span className="muted">
+                            {new Date(post.created_at).toLocaleString()} · 👁️ {post.view_count} · 🏷️ {post.tags || "无标签"}
+                            {post.published_at ? ` · 上传于 ${new Date(post.uploaded_at || post.created_at).toLocaleString()}` : ""}
+                          </span>                        </div>
                         <div className="row-actions">
                           {!showDeletedPosts && (
                             <button className="icon-btn" onClick={() => openRevisionModal(post)} title="版本时光机">
@@ -472,7 +502,13 @@ export default function Dashboard({ user, onLogout }) {
                               </button>
                               <button className="icon-btn" onClick={() => {
                                 setEditingId(post.id);
-                                setEditForm({ title: post.title, slug: post.slug || "", content: post.content, tags: post.tags ? post.tags.split(',') : [] });
+                                setEditForm({
+                                  title: post.title,
+                                  slug: post.slug || "",
+                                  content: post.content,
+                                  tags: post.tags ? post.tags.split(',') : [],
+                                  publishedAt: toDatetimeLocalValue(post.published_at),
+                                });
                               }}><FaEdit /></button>
                             </>
                           )}
@@ -498,6 +534,18 @@ export default function Dashboard({ user, onLogout }) {
             <div className="publisher-section">
               <input className="admin-input" style={{ fontSize: '1.2rem', fontWeight: 'bold' }} placeholder="请输入文章标题..." value={newPost.title} onChange={(e) => setNewPost({ ...newPost, title: e.target.value })} />
               <input className="admin-input" style={{ marginTop: '12px' }} placeholder="可选：自定义 slug（留空则按标题自动生成）" value={newPost.slug} onChange={(e) => setNewPost({ ...newPost, slug: e.target.value })} />
+              <div className="published-at-field">
+                <label>
+                  <FaClock size={11} /> 页面显示的发布时间（留空 = 使用上传时间）
+                  <input
+                    type="datetime-local"
+                    className="admin-input"
+                    value={newPost.publishedAt}
+                    onChange={(e) => setNewPost({ ...newPost, publishedAt: e.target.value })}
+                  />
+                </label>
+                <span className="muted published-at-hint">不填就是现在；想「装成旧文」或置顶时改这里。</span>
+              </div>
               <div className="tag-selector-admin" style={{ marginTop: '15px' }}>
                 <p className="muted" style={{ marginBottom: '10px', fontSize: '0.9rem' }}>选择分类标签：</p>
                 <div className="tag-flex">
