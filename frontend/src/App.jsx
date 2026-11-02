@@ -1,6 +1,6 @@
 import { useState, useEffect, lazy, Suspense } from 'react'
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence } from 'framer-motion'
 import { HelmetProvider, Helmet } from 'react-helmet-async'
 
 // Layout Components
@@ -30,51 +30,11 @@ const PageLoader = () => <PageSkeleton />;
 
 import './App.css'
 
-const pageVariants = {
-  initial: { opacity: 0, y: 20, filter: "blur(8px)" },
-  animate: {
-    opacity: 1, y: 0, filter: "blur(0px)",
-    transition: { type: "spring", stiffness: 260, damping: 25 }
-  },
-  exit: { opacity: 0, y: -20, filter: "blur(8px)", transition: { duration: 0.2 } }
-};
-
-const PageTransitionWrapper = ({ children, location }) => {
-  const isPrerenderMode = typeof window !== 'undefined'
-    && window.__AURORA_PRERENDER__?.proxyApi;
-
-  if (isPrerenderMode) {
-    return (
-      <Suspense fallback={<PageLoader />}>
-        <Routes location={location}>
-          {children}
-        </Routes>
-      </Suspense>
-    );
-  }
-
-  return (
-    <AnimatePresence 
-      mode="wait" 
-      onExitComplete={() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' })}
-    >
-      <motion.div
-        key={location.pathname}
-        variants={pageVariants}
-        initial="initial"
-        animate="animate"
-        exit="exit"
-        className="page-transition-wrapper"
-      >
-        <Suspense fallback={<PageLoader />}>
-          <Routes location={location}>
-            {children}
-          </Routes>
-        </Suspense>
-      </motion.div>
-    </AnimatePresence>
-  );
-}
+const PageTransitionWrapper = ({ children, location }) => (
+  <Suspense fallback={<PageLoader />}>
+    <Routes location={location}>{children}</Routes>
+  </Suspense>
+);
 
 function AppContent() {
   const location = useLocation();

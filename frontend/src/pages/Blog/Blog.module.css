@@ -377,3 +377,22 @@
     gap: 10px;
   }
 }
+
+/* Flat article list, with a single surface per entry. */
+.blogList { max-width: none; margin: 24px 0; }
+.toolbar { max-width: none; gap: 12px; }
+.listContainer { gap: 14px; }
+.blogCard { padding: 26px 30px; border-radius: 12px; background: var(--reading-bg); backdrop-filter: none !important; }
+.blogCard:hover { border-color: var(--accent); box-shadow: none; }
+.blogCard::after { display: none; }
+.cardHeader { flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.postTitle { font-size: 22px; font-weight: 600; line-height: 1.5; letter-spacing: -.02em; }
+.tagBadge { background: transparent; border: none; padding: 0; font-weight: 400; color: var(--accent); }
+.excerpt { font-size: 14px; line-height: 1.9; margin-bottom: 18px; }
+.meta { border: none; padding-top: 0; font-size: 12px; }
+.meta > span { color: var(--accent); }
+.toolBtn { padding: 10px 14px; font-weight: 500; border-radius: 8px; }
+.searchBox input { border-radius: 8px; background: var(--glass-bg); }
+.paginationBar { margin-top: 24px; max-width: none; }
+.tagPopup { max-width: calc(100vw - 32px); }
+@media(max-width: 640px) { .blogCard { padding: 22px 20px; } .postTitle { font-size: 21px; } .meta { flex-direction: row; align-items: center; } .filterGroup { width: 100%; } .filterGroup > * { flex: 1; } .toolBtn { width: 100%; justify-content: center; } .tagPopup { right: auto; left: 0; } }

@@ -1,9 +1,1 @@
-.PageTitle {
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-  font-size: 3rem;
-  font-weight: 800;
-  color: var(--text-primary);
-  margin-bottom: 1.5rem;
-  text-align: center;
-  letter-spacing: -0.5px;
-}
+.PageTitle { font-size: clamp(28px, 4vw, 36px); font-weight: 650; color: var(--text-primary); margin: 12px 0 30px; text-align: left; letter-spacing: -.03em; }

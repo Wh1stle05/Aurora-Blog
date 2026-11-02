@@ -50,6 +50,7 @@ function About() {
         <PageContainer>
           <PageTitle>关于</PageTitle>
           <div className={`glass blur ${styles.aboutCard}`}>
+            <p style={{ color: 'var(--text-muted)', fontSize: '13px', marginBottom: '24px' }}>本站由 React / Vite、FastAPI、PostgreSQL 与 Docker 构建。</p>
             <div className={styles.markdownContainer}>
               {loading ? (
                 <p>加载中...</p>

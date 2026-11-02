@@ -7,9 +7,10 @@ import Body from '../../components/layout/Body/Body.jsx';
 import PageWrapper from '../../components/layout/PageWrapper/PageWrapper.jsx';
 import { getPosts, getTags } from '../../services/blogService.js';
 import { Link } from 'react-router-dom';
-import { FaCalendar, FaUser, FaChevronLeft, FaChevronRight, FaSearch, FaTag, FaEye, FaThumbsUp, FaThumbsDown, FaComment, FaSortAmountDown, FaTimes } from 'react-icons/fa';
+import { FaCalendar, FaChevronLeft, FaChevronRight, FaSearch, FaTag, FaSortAmountDown, FaTimes } from 'react-icons/fa';
 import { Helmet } from 'react-helmet-async';
 import { usePrerenderReady } from '../../hooks/usePrerenderReady.js';
+import { postExcerpt, postDate } from '../../utils/presentation.js';
 import { buildDefaultMeta, buildPostPath } from '../../utils/seo.js';
 
 const SkeletonCard = () => (
@@ -92,7 +93,7 @@ function Blog() {
   };
 
   const toggleTag = (tag) => {
-    setSelectedTags(prev => 
+    setSelectedTags(prev =>
       prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
     );
     setDirection(0);
@@ -108,8 +109,8 @@ function Blog() {
   };
 
   const listVariants = {
-    enter: (dir) => ({
-      x: dir > 0 ? 100 : dir < 0 ? -100 : 0,
+    enter: () => ({
+      x: 0,
       opacity: 0
     }),
     center: {
@@ -117,15 +118,15 @@ function Blog() {
       opacity: 1,
       transition: { duration: 0.25, ease: "easeOut" }
     },
-    exit: (dir) => ({
-      x: dir > 0 ? -100 : dir < 0 ? 100 : 0,
+    exit: () => ({
+      x: 0,
       opacity: 0,
       transition: { duration: 0.2, ease: "easeIn" }
     })
   };
 
   const itemVariants = {
-    hover: { y: -6, scale: 1.01, transition: { duration: 0.2 } }
+    hover: { opacity: 1 }
   };
   const meta = buildDefaultMeta({
     title: '技术博客 | Aurora Blog',
@@ -158,9 +159,9 @@ function Blog() {
           <div className={styles.toolbar}>
             <div className={styles.searchBox}>
               <FaSearch className={styles.searchIcon} />
-              <input 
-                type="text" 
-                placeholder="搜索标题或内容..." 
+              <input
+                type="text"
+                aria-label="搜索文章" placeholder="搜索标题或内容…"
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); setDirection(0); }}
               />
@@ -168,17 +169,17 @@ function Blog() {
 
             <div className={styles.filterGroup}>
               <div className={styles.tagSelectorWrapper} ref={tagPopupRef}>
-                <button 
+                <button
                   className={`${styles.toolBtn} ${selectedTags.length > 0 ? styles.activeBtn : ''}`}
                   onClick={() => setShowTagPopup(!showTagPopup)}
                 >
-                  <FaTag /> 
+                  <FaTag />
                   {selectedTags.length === 0 ? "全部标签" : `已选 ${selectedTags.length}`}
                 </button>
-                
+
                 <AnimatePresence>
                   {showTagPopup && (
-                    <motion.div 
+                    <motion.div
                       className={`glass blur ${styles.tagPopup}`}
                       initial={{ opacity: 0, y: -20, scale: 0.95 }} // 改为从上往下 (-20 -> 0)
                       animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -190,7 +191,7 @@ function Blog() {
                       </div>
                       <div className={styles.tagGrid}>
                         {availableTags.map(tag => (
-                          <button 
+                          <button
                             key={tag.id}
                             className={`${styles.tagOption} ${selectedTags.includes(tag.name) ? styles.tagSelected : ''}`}
                             onClick={() => toggleTag(tag.name)}
@@ -211,13 +212,13 @@ function Blog() {
 
               <button className={styles.toolBtn} onClick={cycleSort}>
                 <FaSortAmountDown /> {
-                  sortBy === 'created_at' ? "最新发布" : 
+                  sortBy === 'created_at' ? "最新发布" :
                   sortBy === 'view_count' ? "最多阅读" : "最多点赞"
                 }
               </button>
             </div>
           </div>
-          
+
           <div className={styles.blogList}>
             <AnimatePresence mode="wait" custom={direction}>
               {loading && !(isPrerenderMode && posts.length > 0) ? (
@@ -225,7 +226,7 @@ function Blog() {
                   {Array.from({ length: pageSize }).map((_, i) => <SkeletonCard key={`skeleton-${i}`} />)}
                 </motion.div>
               ) : (
-                <motion.div 
+                <motion.div
                   key={`${page}-${search}-${selectedTags.join('-')}-${sortBy}`}
                   custom={direction}
                   variants={listVariants}
@@ -238,8 +239,8 @@ function Blog() {
                     <div className={styles.noResults}>未找到相关文章</div>
                   ) : (
                     posts.map((post) => (
-                      <motion.div 
-                        key={post.id} 
+                      <motion.div
+                        key={post.id}
                         whileHover="hover"
                         variants={itemVariants}
                       >
@@ -254,18 +255,12 @@ function Blog() {
                               </div>
                             )}
                           </div>
-                          <p className={styles.excerpt}>{post.summary}</p>
+                          <p className={styles.excerpt}>{postExcerpt(post.summary || post.content)}</p>
                           <div className={styles.meta}>
                             <div className={styles.metaLeft}>
-                              <span><FaUser /> {post.author}</span>
-                              <span><FaCalendar /> {new Date(post.created_at).toLocaleDateString()}</span>
-                              <span><FaEye /> {post.view_count}</span>
+                              <span><FaCalendar /> {postDate(post.created_at)}</span>
                             </div>
-                            <div className={styles.metaRight}>
-                              <span><FaThumbsUp /> {post.like_count}</span>
-                              <span><FaThumbsDown /> {post.dislike_count}</span>
-                              <span><FaComment /> {post.comment_count}</span>
-                            </div>
+                            <span>阅读全文 →</span>
                           </div>
                         </Link>
                       </motion.div>
@@ -278,17 +273,17 @@ function Blog() {
 
           <div className={styles.paginationBar}>
             <div className={styles.pageNav}>
-              <button 
-                className={styles.pageBtn} 
-                onClick={() => handlePageChange(page - 1)}
+              <button
+                className={styles.pageBtn}
+                aria-label="上一页" onClick={() => handlePageChange(page - 1)}
                 disabled={page === 1}
               >
                 <FaChevronLeft />
               </button>
               <span className={styles.pageInfo}>第 {page} / {totalPages} 页</span>
-              <button 
-                className={styles.pageBtn} 
-                onClick={() => handlePageChange(page + 1)}
+              <button
+                className={styles.pageBtn}
+                aria-label="下一页" onClick={() => handlePageChange(page + 1)}
                 disabled={page === totalPages}
               >
                 <FaChevronRight />
@@ -297,11 +292,11 @@ function Blog() {
 
             <div className={styles.pageSizeControl}>
               <span>每页显示:</span>
-              <select value={pageSize} onChange={(e) => { 
-                setPageSize(Number(e.target.value)); 
-                setPage(1); 
-                setDirection(0); 
-                setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 50); 
+              <select value={pageSize} onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setPage(1);
+                setDirection(0);
+                setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 50);
               }}>
                 <option value={5}>5 条</option>
                 <option value={10}>10 条</option>

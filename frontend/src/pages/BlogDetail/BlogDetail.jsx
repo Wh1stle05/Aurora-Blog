@@ -22,8 +22,17 @@ import { buildArticleJsonLd, buildCanonicalUrl, buildPostPath, buildSeoDescripti
 
 function BlogDetail() {
   const { slug } = useParams();
-  const [post, setPost] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [post, setPost] = useState(null);
+  const contentRef = useRef(null);
+  const [headings, setHeadings] = useState([]);
+  useEffect(() => {
+    const nodes = contentRef.current?.querySelectorAll('h2, h3') || [];
+    setHeadings(Array.from(nodes, (node, index) => {
+      node.id = `section-${index + 1}`;
+      return { id: node.id, text: node.textContent, level: node.tagName };
+    }));
+  }, [post?.content, loading]);
   const [selectedImage, setSelectedImage] = useState(null);
   const hasIncrementedView = useRef(false);
   const toast = useToast();
@@ -159,7 +168,8 @@ function BlogDetail() {
                   <div className="skeleton" style={{ height: '20px', width: '80px', borderRadius: '4px' }}></div>
                 </div>
               </header>
-              <div className={styles.content}>
+              {headings.length > 2 && <details className={styles.toc}><summary>文章目录 · {headings.length} 个章节</summary><nav aria-label="文章目录">{headings.map(heading => <a key={heading.id} href={`#${heading.id}`} className={heading.level === 'H3' ? styles.subHeading : undefined}>{heading.text}</a>)}</nav></details>}
+            <div className={styles.content} ref={contentRef}>
                 <div className="skeleton" style={{ height: '20px', width: '100%', marginBottom: '12px', borderRadius: '4px' }}></div>
                 <div className="skeleton" style={{ height: '20px', width: '100%', marginBottom: '12px', borderRadius: '4px' }}></div>
                 <div className="skeleton" style={{ height: '20px', width: '90%', marginBottom: '12px', borderRadius: '4px' }}></div>
@@ -220,7 +230,8 @@ function BlogDetail() {
               )}
             </header>
             
-            <div className={styles.content}>
+            {headings.length > 2 && <details className={styles.toc}><summary>文章目录 · {headings.length} 个章节</summary><nav aria-label="文章目录">{headings.map(heading => <a key={heading.id} href={`#${heading.id}`} className={heading.level === 'H3' ? styles.subHeading : undefined}>{heading.text}</a>)}</nav></details>}
+            <div className={styles.content} ref={contentRef}>
               <ReactMarkdown 
                 remarkPlugins={[remarkGfm]}
                 components={{

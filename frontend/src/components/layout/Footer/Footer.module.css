@@ -37,3 +37,8 @@
     text-align: center;
   }
 }
+
+.footer { padding: 28px 0; background: rgba(12, 22, 40, .6); backdrop-filter: none !important; }
+.footerInner { max-width: 1088px; font-size: 12px; padding: 0 24px; }
+.siteStats { font-size: 11px; margin-top: 6px; }
+:global([data-theme='light']) .footer { background: var(--glass-bg); }
